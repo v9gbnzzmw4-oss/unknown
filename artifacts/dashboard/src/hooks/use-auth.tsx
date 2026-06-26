@@ -12,13 +12,13 @@ type User = {
 };
 
 type AuthContextType = {
-  user: User | undefined;
+  user: User | null;
   isLoading: boolean;
   isError: boolean;
 };
 
 const AuthContext = createContext<AuthContextType>({
-  user: undefined,
+  user: null,
   isLoading: true,
   isError: false,
 });
@@ -26,17 +26,15 @@ const AuthContext = createContext<AuthContextType>({
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { data: user, isLoading, isError } = useGetMe({
     query: {
-      retry: (failureCount, error: any) => {
-        if (error?.status === 401 || error?.status === 403) return false;
-        return failureCount < 2;
-      },
+      retry: false,
       staleTime: 5 * 60 * 1000,
       refetchOnWindowFocus: true,
-    }
+      refetchOnMount: true,
+    },
   });
 
   return (
-    <AuthContext.Provider value={{ user: user as User | undefined, isLoading, isError }}>
+    <AuthContext.Provider value={{ user: (user as User) ?? null, isLoading, isError }}>
       {children}
     </AuthContext.Provider>
   );
