@@ -13,6 +13,12 @@ router.post("/validate", async (req, res): Promise<void> => {
     return;
   }
   const { key: keyStr, scriptSlug, hwid } = parsed.data;
+
+  if (!hwid || hwid.trim() === "") {
+    res.json({ valid: false, message: "HWID is required", username: null, expiresAt: null, usesRemaining: null });
+    return;
+  }
+
   const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0] ?? req.socket.remoteAddress ?? null;
 
   const [script] = await db.select().from(scriptsTable).where(and(eq(scriptsTable.slug, scriptSlug), eq(scriptsTable.active, true)));
@@ -42,8 +48,7 @@ router.post("/validate", async (req, res): Promise<void> => {
     res.json({ valid: false, message: "Key has reached max uses", username: null, expiresAt: key.expiresAt, usesRemaining: 0 });
     return;
   }
-
-  if (key.hwid && key.hwid !== hwid) {
+  if (key.hwid && key.hwid !== hwid.trim()) {
     res.json({ valid: false, message: "HWID mismatch — key is locked to another device", username: null, expiresAt: key.expiresAt, usesRemaining: null });
     return;
   }
@@ -52,7 +57,7 @@ router.post("/validate", async (req, res): Promise<void> => {
     uses: key.uses + 1,
     lastUsedAt: new Date(),
   };
-  if (!key.hwid) updates.hwid = hwid;
+  if (!key.hwid) updates.hwid = hwid.trim();
 
   await db.update(keysTable).set(updates).where(eq(keysTable.id, key.id));
 
@@ -68,7 +73,7 @@ router.post("/validate", async (req, res): Promise<void> => {
     action: "key.validated",
     keyId: key.id,
     keyValue: key.key,
-    metadata: { scriptSlug, hwid },
+    metadata: { scriptSlug, hwid: hwid.trim() },
     ip,
   });
 

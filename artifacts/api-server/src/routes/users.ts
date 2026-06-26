@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db, usersTable, keysTable } from "@workspace/db";
-import { eq, ilike, sql, and } from "drizzle-orm";
+import { eq, ilike, sql } from "drizzle-orm";
 import {
   ListUsersQueryParams,
   GetUserParams,
@@ -91,6 +91,7 @@ router.patch("/users/:id", requireAdmin, async (req, res): Promise<void> => {
     res.status(404).json({ error: "User not found" });
     return;
   }
+  await log({ action: "user.role_changed", userId: req.session.userId, username: req.session.username, metadata: { targetUserId: user.id, targetUsername: user.username, newRole: user.role } });
   res.json({ id: user.id, discordId: user.discordId, username: user.username, avatar: user.avatar, role: user.role, banned: user.banned, createdAt: user.createdAt });
 });
 

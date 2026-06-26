@@ -86,7 +86,8 @@ router.get("/auth/discord/callback", async (req, res): Promise<void> => {
     });
 
     if (!tokenRes.ok) {
-      logger.error({ status: tokenRes.status }, "Discord token exchange failed");
+      const body = await tokenRes.text();
+      logger.error({ status: tokenRes.status, body }, "Discord token exchange failed");
       res.redirect("/?error=token_failed");
       return;
     }
@@ -110,9 +111,8 @@ router.get("/auth/discord/callback", async (req, res): Promise<void> => {
     };
 
     const displayName = discordUser.global_name ?? discordUser.username;
-    const avatarUrl = discordUser.avatar
-      ? `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.png`
-      : null;
+    // Store just the avatar hash — frontend reconstructs the URL
+    const avatarHash = discordUser.avatar ?? null;
 
     const existingUsers = await db.select().from(usersTable).where(eq(usersTable.discordId, discordUser.id));
     let user = existingUsers[0];
@@ -122,14 +122,14 @@ router.get("/auth/discord/callback", async (req, res): Promise<void> => {
       const [newUser] = await db.insert(usersTable).values({
         discordId: discordUser.id,
         username: displayName,
-        avatar: avatarUrl,
+        avatar: avatarHash,
         role: isOwner ? "owner" : "user",
         banned: false,
       }).returning();
       user = newUser;
     } else {
       const [updated] = await db.update(usersTable)
-        .set({ username: displayName, avatar: avatarUrl })
+        .set({ username: displayName, avatar: avatarHash })
         .where(eq(usersTable.id, user.id))
         .returning();
       user = updated;
@@ -146,7 +146,16 @@ router.get("/auth/discord/callback", async (req, res): Promise<void> => {
     req.session.avatar = user.avatar;
     req.session.role = user.role;
 
-    res.redirect("/dashboard");
+    // Explicitly save session to DB before redirect — prevents race condition
+    // where the browser follows the redirect before the async session write completes
+    req.session.save((err) => {
+      if (err) {
+        logger.error({ err }, "Session save failed");
+        res.redirect("/?error=session_error");
+        return;
+      }
+      res.redirect("/dashboard");
+    });
   } catch (err) {
     logger.error({ err }, "Discord OAuth callback error");
     res.redirect("/?error=server_error");

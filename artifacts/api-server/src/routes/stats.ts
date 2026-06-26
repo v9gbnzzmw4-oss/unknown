@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db, keysTable, usersTable, scriptsTable, auditLogsTable } from "@workspace/db";
-import { eq, sql, desc, gte, and, lt } from "drizzle-orm";
+import { eq, sql, desc, gte, and } from "drizzle-orm";
 import { requireAuth } from "../middleware/requireAuth";
 
 const router: IRouter = Router();
@@ -88,31 +88,54 @@ router.get("/stats/overview", requireAuth, async (_req, res): Promise<void> => {
 });
 
 router.get("/stats/activity", requireAuth, async (_req, res): Promise<void> => {
-  const days = 30;
+  const since = new Date();
+  since.setDate(since.getDate() - 29);
+  since.setHours(0, 0, 0, 0);
+
+  const [auditRows, keyRows] = await Promise.all([
+    db.execute(sql`
+      SELECT
+        DATE_TRUNC('day', created_at)::date AS day,
+        COUNT(*) FILTER (WHERE action = 'key.validated')::int AS redemptions,
+        COUNT(*) FILTER (WHERE action = 'hwid.reset')::int AS hwid_resets
+      FROM audit_logs
+      WHERE created_at >= ${since}
+      GROUP BY DATE_TRUNC('day', created_at)
+    `),
+    db.execute(sql`
+      SELECT DATE_TRUNC('day', created_at)::date AS day, COUNT(*)::int AS new_keys
+      FROM keys
+      WHERE created_at >= ${since}
+      GROUP BY DATE_TRUNC('day', created_at)
+    `),
+  ]);
+
+  const auditMap = new Map<string, { redemptions: number; hwidResets: number }>();
+  for (const row of auditRows.rows as Array<{ day: string; redemptions: number; hwid_resets: number }>) {
+    const d = String(row.day).split("T")[0];
+    auditMap.set(d, { redemptions: row.redemptions, hwidResets: row.hwid_resets });
+  }
+
+  const keyMap = new Map<string, number>();
+  for (const row of keyRows.rows as Array<{ day: string; new_keys: number }>) {
+    const d = String(row.day).split("T")[0];
+    keyMap.set(d, row.new_keys);
+  }
+
   const result = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const date = new Date();
-    date.setDate(date.getDate() - i);
-    date.setHours(0, 0, 0, 0);
-    const nextDate = new Date(date);
-    nextDate.setDate(nextDate.getDate() + 1);
-
-    const [redemptions, hwidResets, newKeys] = await Promise.all([
-      db.select({ count: sql<number>`count(*)::int` }).from(auditLogsTable)
-        .where(and(eq(auditLogsTable.action, "key.validated"), gte(auditLogsTable.createdAt, date), lt(auditLogsTable.createdAt, nextDate))),
-      db.select({ count: sql<number>`count(*)::int` }).from(auditLogsTable)
-        .where(and(eq(auditLogsTable.action, "hwid.reset"), gte(auditLogsTable.createdAt, date), lt(auditLogsTable.createdAt, nextDate))),
-      db.select({ count: sql<number>`count(*)::int` }).from(keysTable)
-        .where(and(gte(keysTable.createdAt, date), lt(keysTable.createdAt, nextDate))),
-    ]);
-
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dateStr = d.toISOString().split("T")[0];
+    const audit = auditMap.get(dateStr);
     result.push({
-      date: date.toISOString().split("T")[0],
-      redemptions: redemptions[0]?.count ?? 0,
-      hwidResets: hwidResets[0]?.count ?? 0,
-      newKeys: newKeys[0]?.count ?? 0,
+      date: dateStr,
+      redemptions: audit?.redemptions ?? 0,
+      hwidResets: audit?.hwidResets ?? 0,
+      newKeys: keyMap.get(dateStr) ?? 0,
     });
   }
+
   res.json(result);
 });
 
