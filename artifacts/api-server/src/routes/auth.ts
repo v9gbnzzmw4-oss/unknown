@@ -53,6 +53,7 @@ router.get("/auth/discord", (req, res): void => {
     return;
   }
   const redirectUri = getRedirectUri(req);
+  logger.info({ redirectUri }, "Discord OAuth redirect URI");
   const params = new URLSearchParams({
     client_id: DISCORD_CLIENT_ID,
     redirect_uri: redirectUri,
