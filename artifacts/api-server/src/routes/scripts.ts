@@ -100,6 +100,7 @@ router.patch("/scripts/:id", requireAdmin, async (req, res): Promise<void> => {
     res.status(404).json({ error: "Script not found" });
     return;
   }
+  await log({ action: "script.updated", userId: req.session.userId, username: req.session.username, metadata: { scriptId: script.id, name: script.name } });
   const keyCount = await db.select({ count: sql<number>`count(*)::int` }).from(keysTable).where(eq(keysTable.scriptId, script.id));
   res.json({ ...script, keyCount: keyCount[0]?.count ?? 0 });
 });
@@ -115,6 +116,7 @@ router.delete("/scripts/:id", requireAdmin, async (req, res): Promise<void> => {
     res.status(404).json({ error: "Script not found" });
     return;
   }
+  await log({ action: "script.deleted", userId: req.session.userId, username: req.session.username, metadata: { scriptId: script.id, name: script.name } });
   res.sendStatus(204);
 });
 
