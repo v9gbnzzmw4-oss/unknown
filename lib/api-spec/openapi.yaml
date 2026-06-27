@@ -661,8 +661,8 @@ components:
           type: string
         description:
           type: ["string", "null"]
-        loaderCode:
-          type: string
+        scriptContent:
+          type: ["string", "null"]
         version:
           type: string
         active:
@@ -679,7 +679,6 @@ components:
         - id
         - name
         - slug
-        - loaderCode
         - version
         - active
         - keyCount
@@ -697,7 +696,7 @@ components:
           minLength: 1
         description:
           type: string
-        loaderCode:
+        scriptContent:
           type: string
         version:
           type: string
@@ -705,7 +704,6 @@ components:
       required:
         - name
         - slug
-        - loaderCode
 
     ScriptUpdate:
       type: object
@@ -714,7 +712,7 @@ components:
           type: string
         description:
           type: string
-        loaderCode:
+        scriptContent:
           type: string
         version:
           type: string
@@ -979,6 +977,8 @@ components:
           format: date-time
         usesRemaining:
           type: ["integer", "null"]
+        script:
+          type: ["string", "null"]
       required:
         - valid
         - message
